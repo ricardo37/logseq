@@ -80,3 +80,43 @@
           (println " " e)))
       (is (empty? (:errors validation))
           "Day, month, year, and range daterange values all pass DB validation"))))
+
+(deftest daterange-value-entities-as-stored-validate
+  (testing "Daterange entities shaped like real graph data pass DB validation:
+            values carrying :block/uuid, :block/tx-id and :block/refs (as written by
+            the date-range picker and migration scripts through the outliner), and
+            bare entities defining the :logseq.property.date/* attributes"
+    (let [conn (db-test/create-conn-with-blocks
+                {:pages-and-blocks [{:page {:block/title "Book A"}}]})
+          _ (d/transact! conn
+                         [(sqlite-util/build-new-property
+                           :user.property/pub-date
+                           {:logseq.property/type :daterange}
+                           {:title "Publication Date"})])
+          attrs (d/transact! conn
+                             [{:db/id -1 :db/ident :logseq.property.date/precision :db/index true}
+                              {:db/id -2 :db/ident :logseq.property.date/start :db/index true}
+                              {:db/id -3 :db/ident :logseq.property.date/end :db/index true}])
+          attr-id #(get-in attrs [:tempids %])
+          tx (d/transact! conn
+                          [{:db/id -1
+                            :block/uuid (random-uuid)
+                            :block/tx-id 536885940
+                            :block/refs #{(attr-id -1) (attr-id -2)}
+                            :logseq.property.date/precision :day
+                            :logseq.property.date/start 17200420}
+                           {:db/id -2
+                            :block/uuid (random-uuid)
+                            :block/refs #{(attr-id -1) (attr-id -2) (attr-id -3)}
+                            :logseq.property.date/precision :year
+                            :logseq.property.date/start 16950000
+                            :logseq.property.date/end 16980000}])
+          book-a (d/q '[:find ?e . :where [?e :block/title "Book A"]] @conn)
+          _ (d/transact! conn [{:db/id book-a :user.property/pub-date (get-in tx [:tempids -1])}])
+          validation (db-validate/validate-local-db! @conn)]
+      (when (seq (:errors validation))
+        (println "ERRORS:")
+        (doseq [e (:errors validation)]
+          (println " " e)))
+      (is (empty? (:errors validation))
+          "Stored daterange values and date attribute entities pass DB validation"))))

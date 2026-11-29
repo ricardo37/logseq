@@ -440,12 +440,29 @@
 
 (def date-range-value
   "Malli schema for a :date-range property value entity.
-  These entities have no :block/uuid — they are pure scalar containers
-  identified at dispatch time by :logseq.property.date/precision."
+  These entities are scalar containers identified at dispatch time by
+  :logseq.property.date/precision. Entities written through the outliner (the
+  date-range picker and the migration scripts) also carry a :block/uuid, and the
+  write pipeline adds :block/tx-id and :block/refs (to the three date attribute
+  entities), so those are allowed too."
   [:map {:error/path ["date-range-value"]}
    [:logseq.property.date/precision [:enum :day :month :year]]
    [:logseq.property.date/start :int]
-   [:logseq.property.date/end {:optional true} [:maybe :int]]])
+   [:logseq.property.date/end {:optional true} [:maybe :int]]
+   [:block/uuid {:optional true} :uuid]
+   [:block/tx-id {:optional true} :int]
+   [:block/refs {:optional true} [:set :int]]])
+
+(def date-range-attribute
+  "Malli schema for the entities that define the :logseq.property.date/* attributes.
+  Graphs that gained these attributes through a schema upgrade store each one as a
+  bare {:db/ident ... :db/index true} entity."
+  [:map {:error/path ["date-range-attribute"]}
+   [:db/ident [:enum :logseq.property.date/precision
+               :logseq.property.date/start
+               :logseq.property.date/end]]
+   [:db/index {:optional true} :boolean]
+   [:block/tx-id {:optional true} :int]])
 
 (def reaction-entity
   "A reaction entity referencing a target node"
@@ -574,6 +591,12 @@
                        ;; before the generic :block/uuid branch below.
                        (:logseq.property.date/precision d)
                        :daterange-value
+                       (and (not (:block/uuid d))
+                            (contains? #{:logseq.property.date/precision
+                                         :logseq.property.date/start
+                                         :logseq.property.date/end}
+                                       (:db/ident d)))
+                       :daterange-attribute
                        (:logseq.property.reaction/target d)
                        :reaction-entity
                        (entity-util/property? d)
@@ -614,6 +637,7 @@
     :hidden hidden-page
     :normal-page normal-page
     :daterange-value date-range-value
+    :daterange-attribute date-range-attribute
     :reaction-entity reaction-entity
     :property-history-block property-history-block
     :closed-value-block closed-value-block
