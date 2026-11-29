@@ -444,14 +444,17 @@
   :logseq.property.date/precision. Entities written through the outliner (the
   date-range picker and the migration scripts) also carry a :block/uuid, and the
   write pipeline adds :block/tx-id and :block/refs (to the three date attribute
-  entities), so those are allowed too."
+  entities), so those are allowed too. Values created by hand in the picker are
+  also stamped with :logseq.property/created-by-ref, which validation presents
+  as :block/properties."
   [:map {:error/path ["date-range-value"]}
    [:logseq.property.date/precision [:enum :day :month :year]]
    [:logseq.property.date/start :int]
    [:logseq.property.date/end {:optional true} [:maybe :int]]
    [:block/uuid {:optional true} :uuid]
    [:block/tx-id {:optional true} :int]
-   [:block/refs {:optional true} [:set :int]]])
+   [:block/refs {:optional true} [:set :int]]
+   [:block/properties {:optional true} block-properties]])
 
 (def date-range-attribute
   "Malli schema for the entities that define the :logseq.property.date/* attributes.

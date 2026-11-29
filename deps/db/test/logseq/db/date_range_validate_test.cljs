@@ -110,7 +110,15 @@
                             :block/refs #{(attr-id -1) (attr-id -2) (attr-id -3)}
                             :logseq.property.date/precision :year
                             :logseq.property.date/start 16950000
-                            :logseq.property.date/end 16980000}])
+                            :logseq.property.date/end 16980000}
+                           ;; created by hand in the picker: stamped with created-by-ref
+                           {:db/id -3
+                            :block/uuid (random-uuid)
+                            :block/refs #{(attr-id -1) (attr-id -2)}
+                            :logseq.property/created-by-ref
+                            (d/q '[:find ?e . :where [?e :block/title "Book A"]] @conn)
+                            :logseq.property.date/precision :year
+                            :logseq.property.date/start 17190000}])
           book-a (d/q '[:find ?e . :where [?e :block/title "Book A"]] @conn)
           _ (d/transact! conn [{:db/id book-a :user.property/pub-date (get-in tx [:tempids -1])}])
           validation (db-validate/validate-local-db! @conn)]
