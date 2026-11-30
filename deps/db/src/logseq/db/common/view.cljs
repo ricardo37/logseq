@@ -553,6 +553,12 @@
         (and ref? (= prop-type :date))
         (indexed-attr-value db (first vs) :block/journal-day)
 
+        ;; :daterange values are entities with no title; sort on the
+        ;; earliest start (yyyymmdd, with 00 for missing month/day).
+        (and ref? (= prop-type :daterange))
+        (let [starts (keep #(indexed-attr-value db % :logseq.property.date/start) vs)]
+          (when (seq starts) (apply min starts)))
+
         (and many? (or (= prop-type :number) (= prop-type :datetime)))
         (let [nums (keep (fn [v]
                            (let [n (if ref?
