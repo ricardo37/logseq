@@ -73,7 +73,10 @@
     :logseq.property.asset/type :logseq.property.asset/width
     :logseq.property.asset/height :logseq.property.asset/resize-metadata
     :logseq.property.asset/external-url
-    :block/closed-value-property :logseq.property/created-from-property})
+    :block/closed-value-property :logseq.property/created-from-property
+    ;; :daterange value entities carry their content here, not in a title
+    :logseq.property.date/precision :logseq.property.date/start
+    :logseq.property.date/end})
 
 (defn- scan-ref-attrs
   "One eavt range per ref. Point lookups per attr doubled Movies first
@@ -120,7 +123,9 @@
         created-from-property? (some? (:logseq.property/created-from-property collected))
         property-value-title (when (and ref-title (or closed-value? created-from-property?))
                                ref-title)]
-    (cond-> (select-keys collected [:logseq.property.node/display-type :logseq.property.code/lang])
+    (cond-> (select-keys collected [:logseq.property.node/display-type :logseq.property.code/lang
+                                    :logseq.property.date/precision :logseq.property.date/start
+                                    :logseq.property.date/end])
       (seq choice-exclusions)
       (assoc :logseq.property/choice-exclusions choice-exclusions)
       (some? property-type) (assoc :logseq.property/type property-type)

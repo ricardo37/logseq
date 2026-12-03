@@ -53,8 +53,12 @@
                                          (into {})))
         get-property-value-fn (fn [entity]
                                 (if (de/entity? property)
-                                  (if (= :date (:logseq.property/type property))
-                                    (:block/journal-day (get entity db-ident))
+                                  (case (:logseq.property/type property)
+                                    :date     (:block/journal-day (get entity db-ident))
+                                    :daterange (let [v (get entity db-ident)]
+                                                 (if (de/entity? v)
+                                                   (:logseq.property.date/start v)
+                                                   (some :logseq.property.date/start v)))
                                     (get-property-value-for-search entity property))
                                   (get entity db-ident)))]
     (fn [entity]
@@ -609,6 +613,12 @@
 
         (and ref? (= prop-type :date))
         (indexed-attr-value db (first vs) :block/journal-day)
+
+        ;; :daterange values are entities with no title; sort on the
+        ;; earliest start (yyyymmdd, with 00 for missing month/day).
+        (and ref? (= prop-type :daterange))
+        (let [starts (keep #(indexed-attr-value db % :logseq.property.date/start) vs)]
+          (when (seq starts) (apply min starts)))
 
         (and many? (or (= prop-type :number) (= prop-type :datetime)))
         (let [nums (keep (fn [v]
