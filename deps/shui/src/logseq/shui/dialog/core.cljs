@@ -348,7 +348,7 @@
                    :on-click (fn []
                                (when-let [^js reminder (and id data-reminder (hooks/deref *reminder-ref))]
                                  (when (checkbox-checked? reminder)
-                                   (js/localStorage.setItem (str id) (js/Date.now))))
+                                   (js/sessionStorage.setItem (str id) "true")))
                                (close!)
                                (p/resolve! deferred true))
                    :size :sm} ok-label)]]]
@@ -364,10 +364,9 @@
     (hooks/use-effect!
      (fn []
        (try
-         (if-let [reminder-v (and reminder? (js/localStorage.getItem (str id)))]
-           (if (< (- (js/Date.now) reminder-v) (* 1000 60 10))
-             (do (detach-dialog! id) (p/resolve! deferred true))
-             (set-ready! true))
+         ;; The choice lasts until the app quits (upstream: 10 minutes).
+         (if (and reminder? (js/sessionStorage.getItem (str id)))
+           (do (detach-dialog! id) (p/resolve! deferred true))
            (set-ready! true))
          (catch js/Error _e
            (set-ready! true))))
