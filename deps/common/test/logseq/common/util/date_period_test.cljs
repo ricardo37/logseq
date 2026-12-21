@@ -8,7 +8,9 @@
     (are [s] (date-period/period? s)
       "1715" "1715-03" "1715/1720" "1715-03/1716" "1715-03-04/1715-03-09" "1715/1715-06"))
   (testing "a single day is stored as a journal page instead"
-    (is (not (date-period/period? "1715-03-04"))))
+    (is (not (date-period/period? "1715-03-04")))
+    (is (date-period/iso? "1715-03-04"))
+    (is (not (date-period/iso? "1715-02-30"))))
   (testing "invalid or non-canonical values"
     (are [s] (not (date-period/period? s))
       nil "" 1715 "abc" "1715-3" "1715-13" "1715-02-30/1716" "1720/1715" "1715/1715"

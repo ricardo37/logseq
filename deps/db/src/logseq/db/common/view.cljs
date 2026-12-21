@@ -44,7 +44,7 @@
 
 (defn- date-bounds
   "First and last day of a :date property value, given its :block/journal-day or,
-  for a year, month or range, its :logseq.property/value"
+  for a value stored as text, its :logseq.property/value"
   [journal-day period]
   (if journal-day
     [journal-day journal-day]

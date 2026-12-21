@@ -1487,6 +1487,7 @@
 
 (deftest date-property-with-years-months-and-ranges-test
   (let [due-values {"day" [:build/page {:build/journal 17150304}]
+                    "text day" "1715-03-05"
                     "month" "1715-03"
                     "year" "1715"
                     "range" "1714/1716-02"
@@ -1512,12 +1513,12 @@
                      (:block/uuid (:user.property/due (db-test/find-block-by-content @conn title))))
         filter-titles (fn [operator value]
                         (set (titles {:filters {:filters [[:user.property/due operator value]]}})))]
-    (is (= ["range" "year" "month" "day" "late range"]
+    (is (= ["range" "year" "month" "day" "text day" "late range"]
            (titles {:sorting [{:id :user.property/due :asc? true}]}))
         "Sorts by start with less exact dates first")
     (is (= #{"late range"} (filter-titles :date-after (value-uuid "year")))
         "Only dates that start after the year ends")
-    (is (= #{"day" "month" "year"} (filter-titles :date-before (value-uuid "late range")))
+    (is (= #{"day" "text day" "month" "year"} (filter-titles :date-before (value-uuid "late range")))
         "Only dates that end before the range starts")
     (is (= #{"month"} (filter-titles :is #{(value-uuid "month")}))
         "Matches the same value")))

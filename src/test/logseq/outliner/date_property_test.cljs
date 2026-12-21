@@ -2,6 +2,7 @@
   (:require [cljs.test :refer [deftest is testing]]
             [datascript.core :as d]
             [logseq.common.util.date-time :as date-time-util]
+            [logseq.db :as ldb]
             [logseq.db.frontend.validate :as db-validate]
             [logseq.db.test.helper :as db-test]
             [logseq.outliner.pipeline :as outliner-pipeline]
@@ -125,4 +126,14 @@
         (doseq [invalid ["1715-13" "1720/1715" "someday" "1715-03-04"]]
           (is (thrown-with-msg? js/Error #"Schema validation failed" (set-due! b1 invalid))))
         (is (= before (value-count)))
-        (is (= 20250203 (:block/journal-day (due b1))))))))
+        (is (= 20250203 (:block/journal-day (due b1))))))
+    (testing "a graph can store days as text"
+      (d/transact! conn [(ldb/kv :logseq.kv/date-days-as-text? true)])
+      (set-due! b1 "1715-03-04")
+      (is (= "1715-03-04" (:logseq.property/value (due b1))))
+      (is (empty? (d/datoms @conn :avet :block/journal-day 17150304)) "No journal page is created")
+      (is (thrown-with-msg? js/Error #"Schema validation failed" (set-due! b2 "1715-02-30")))
+      (d/transact! conn [(ldb/kv :logseq.kv/date-days-as-text? false)])
+      (is (thrown-with-msg? js/Error #"Schema validation failed" (set-due! b2 "1715-03-05")))
+      (is (empty? (:errors (db-validate/validate-local-db! @conn)))
+          "Days stored as text remain valid after changing the setting"))))

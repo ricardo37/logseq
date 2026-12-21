@@ -13,6 +13,7 @@
             [frontend.date :as date]
             [frontend.dicts :as dicts]
             [frontend.handler.config :as config-handler]
+            [frontend.handler.db-based.property :as db-property-handler]
             [frontend.handler.db-based.sync :as rtc-handler]
             [frontend.handler.global-config :as global-config-handler]
             [frontend.handler.notification :as notification]
@@ -485,6 +486,37 @@
       (for [format (sort (date/journal-title-formatters))]
         [:option {:key format} format])]]]])
 
+(hsx/defc date-days-row
+  "Whether date properties store a day as a link to its journal page or as text"
+  []
+  (let [[as-text? set-as-text!] (hooks/use-state nil)]
+    (hooks/use-effect!
+     (fn []
+       (p/let [as-text?' (db-property-handler/<date-days-as-text?)]
+         (set-as-text! as-text?'))
+       nil)
+     [])
+    [:div.it.sm:grid.sm:grid-cols-3.sm:gap-4.sm:items-center
+     [:label.flex.text-sm.font-medium.leading-5.opacity-70
+      {:for "date_days"}
+      (t :settings.editor/date-days)
+      (ui/tooltip [:span.flex.px-2 (svg/info)]
+                  [:div.max-w-xs (t :settings.editor/date-days-hint)]
+                  {:content-props {:side "right"}})]
+     [:div.mt-1.sm:mt-0.sm:col-span-2
+      [:div.max-w-lg.rounded-md
+       [:select.form-select.is-small
+        {:id "date_days"
+         :disabled (nil? as-text?)
+         :value (if as-text? "text" "journal")
+         :on-change (fn [e]
+                      (let [as-text?' (= "text" (util/evalue e))]
+                        (p/do!
+                         (db-property-handler/<set-date-days-as-text! as-text?')
+                         (set-as-text! as-text?'))))}
+        [:option {:value "journal"} (t :settings.editor/date-days-journal)]
+        [:option {:value "text"} (t :settings.editor/date-days-text)]]]]]))
+
 (defn outdenting-row [t logical-outdenting?]
   (toggle "preferred_outdenting"
           [(t :settings.editor/preferred-outdenting)
@@ -916,6 +948,7 @@
 
     [:div.panel-wrap.is-editor
      (date-format-row t preferred-date-format)
+     [date-days-row]
      (show-brackets-row t show-brackets?)
      (toggle-wide-mode-row t wide-mode?)
 

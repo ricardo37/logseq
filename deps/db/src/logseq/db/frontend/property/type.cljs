@@ -157,14 +157,17 @@
 
 (defn- date?
   "A single day is a journal page. A year, month or range is stored as an ISO
-  string in :logseq.property/value"
+  string in :logseq.property/value. So is a day in a graph that is set to store
+  days as text. Days stored before that setting changes remain valid"
   [db id-or-value {:keys [new-closed-value?]}]
   (if new-closed-value?
-    (date-period/period? id-or-value)
+    (or (date-period/period? id-or-value)
+        (and (date-period/iso? id-or-value)
+             (true? (:kv/value (d/entity db :logseq.kv/date-days-as-text?)))))
     (when-let [ent (d/entity db id-or-value)]
       (or (and (some? (:block/title ent))
                (entity-util/journal? ent))
-          (date-period/period? (:logseq.property/value ent))))))
+          (date-period/iso? (:logseq.property/value ent))))))
 
 ;; Internal usage
 (def internal-validation-schemas
@@ -255,7 +258,7 @@
   [block-type property]
   (or
    (original-value-ref-property-types (:logseq.property/type property))
-   ;; Only years, months and ranges have a value block. Days are journal pages
+   ;; Years, months, ranges and days that are text have a value block. Other days are journal pages
    (= :date (:logseq.property/type property))
    (and (= (:db/ident property) :logseq.property/default-value)
         (original-value-ref-property-types block-type))))

@@ -104,9 +104,9 @@
   "Provides the next temp :db/id to use in a create-graph transact!"
   #(swap! current-db-id dec))
 
-(defn- date-period-value?
-  "Whether a :date property has a year, month or range, which are given as ISO
-  strings. Days are given as [:build/page {:build/journal X}]"
+(defn- date-text-value?
+  "Whether a :date property has a value stored as text, which is given as an ISO
+  string. Days that are journal pages are given as [:build/page {:build/journal X}]"
   [property-type v]
   (and (= :date property-type)
        (boolean (some #(string? (if (map? %) (:block/title %) %))
@@ -131,7 +131,7 @@
           {:db/ident k
            :logseq.property/type built-in-type'})))
     (when (and (or (db-property-type/value-ref-property-types (get-in properties-config [k :logseq.property/type]))
-                   (date-period-value? (get-in properties-config [k :logseq.property/type]) v))
+                   (date-text-value? (get-in properties-config [k :logseq.property/type]) v))
                ;; Don't build property value entity if values are :block/uuid refs
                (if (set? v) (not (vector? (first v))) (not (vector? v))))
       (let [prop-type (get-in properties-config [k :logseq.property/type])]
