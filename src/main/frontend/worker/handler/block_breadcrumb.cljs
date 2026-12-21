@@ -66,7 +66,7 @@
   #{:block/tags :logseq.property/choice-exclusions})
 
 (def ^:private scalar-identity-attrs
-  #{:block/uuid :block/title :block/name :db/ident
+  #{:block/uuid :block/title :block/name :block/journal-day :db/ident
     :logseq.property/type :db/cardinality :logseq.property/value
     :logseq.property.node/display-type :logseq.property.code/lang
     :logseq.property/icon :logseq.property.class/hide-from-node
@@ -167,6 +167,7 @@
                         (:block/title collected))
             ref-name (when (string? (:block/name collected))
                        (:block/name collected))
+            journal-day (:block/journal-day collected)
             tag-ids (:block/tags collected)
             tags (when (seq tag-ids)
                    (mapv #(tag-summary db %) tag-ids))]
@@ -181,6 +182,7 @@
           (keyword? ref-ident) (assoc :db/ident ref-ident)
           (string? ref-title) (assoc :block/title ref-title)
           (string? ref-name) (assoc :block/name ref-name)
+          journal-day (assoc :block/journal-day journal-day)
           (seq tags) (assoc :block/tags tags)
           (not (page-ref-identity? collected))
           (merge (property-or-asset-extras db collected)))))))

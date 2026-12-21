@@ -437,6 +437,20 @@
         (is (map? (:block.temp/positioned-properties block)))
         (is (not (contains? block :block.temp/property-keys)))))))
 
+(deftest canonical-block-keeps-the-day-of-a-date-property-test
+  (when-let [canonical-block (canonical-block-api)]
+    (let [conn (db-test/create-conn-with-blocks
+                {:properties {:when {:logseq.property/type :date}}
+                 :pages-and-blocks
+                 [{:page {:block/title "Events"}
+                   :blocks [{:block/title "event"
+                             :build/properties {:when [:build/page {:build/journal 17150304}]}}]}]})
+          event (db-test/find-block-by-content @conn "event")
+          _ (d/transact! conn [[:db/add (:db/id event) :block/tx-id 1]])
+          block (canonical-block @conn (d/entity @conn (:db/id event)))]
+      (is (= 17150304 (get-in block [:user.property/when :block/journal-day]))
+          "The date picker opens on the stored day"))))
+
 (deftest canonical-block-uses-formatted-journal-title-test
   (when-let [canonical-block (canonical-block-api)]
     (let [conn (db-test/create-conn)
