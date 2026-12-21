@@ -11,6 +11,7 @@
             [logseq.common.util.namespace :as ns-util]
             [logseq.db :as ldb]
             [logseq.db.frontend.block-title :as db-block-title]
+            [logseq.db.frontend.class :as db-class]
             [logseq.db.frontend.content :as db-content]
             [logseq.graph-parser.text :as text]))
 
@@ -1018,6 +1019,30 @@ ALTER TABLE blocks_fts_next RENAME TO blocks_fts;"))
              (sort-by :keyword-score >)
              (take limit))))))
 
+(def ^:private scoped-search-batch-size 500)
+
+(defn- scoped-object-ids
+  "Uuid strings of the objects of `class-ids`, including descendant classes'"
+  [db class-ids]
+  (->> class-ids
+       (mapcat #(db-class/get-class-object-ids db %))
+       distinct
+       (map #(str (:block/uuid (d/entity db %))))
+       set))
+
+(defn- scoped-object-results
+  "Keyword results among `object-ids` only. Scores every object's indexed title,
+  so matches elsewhere in the graph can't use up the candidate limit."
+  [search-db q object-ids]
+  (->> (partition-all scoped-search-batch-size object-ids)
+       (mapcat (fn [ids]
+                 (exec-search-blocks-fuzzy
+                  search-db
+                  (str "select id, page, title from blocks where id in ("
+                       (string/join "," (repeat (count ids) "?")) ")")
+                  (vec ids))))
+       (fuzzy-block-rows->results q)))
+
 (defn- sort-by-keyword-score
   "Orders results of different keyword searches by score, with the page boost of
   `combine-results`. Hybrid ranking only looks at list positions, so loose fuzzy
@@ -1030,6 +1055,7 @@ ALTER TABLE blocks_fts_next RENAME TO blocks_fts;"))
 (defn search-blocks
   "Options:
    * :page - the page to specifically search on
+   * :node-class-ids - Only search objects of these class ids, including descendant classes'
    * :limit - Number of result to limit search results. Defaults to 100
    * :search-limit - Number of result to limit sqlite search results. Defaults to nil
    * :enable-snippet? - Whether to replace title with snippet. Defaults to true
@@ -1038,7 +1064,7 @@ ALTER TABLE blocks_fts_next RENAME TO blocks_fts;"))
    * :built-in?  - Whether to return public built-in nodes for db graphs. Defaults to false"
   ([conn search-db q option]
    (search-blocks conn search-db nil q option))
-  ([conn search-db vector-index q {:keys [limit search-limit page enable-snippet? page-only? code-only? include-matched-count?]
+  ([conn search-db vector-index q {:keys [limit search-limit page enable-snippet? page-only? code-only? include-matched-count? node-class-ids]
                                    :as option
                                    :or {enable-snippet? true}}]
    (let [tag-title? (boolean (tag-title-query q))
@@ -1051,11 +1077,14 @@ ALTER TABLE blocks_fts_next RENAME TO blocks_fts;"))
                                (str "%" (string/replace q #"\s+" "%") "%"))
              limit (or limit 100)
              limit-p (or search-limit limit)
+             object-ids (when (seq node-class-ids)
+                          (scoped-object-ids db node-class-ids))
              ;; Rank the page-name prefixes independently of the block candidate limit.
-             page-prefix-result (when-not (or page tag-title? code-only?)
+             page-prefix-result (when-not (or page tag-title? code-only? object-ids)
                                   (page-name-prefix-results db search-db q limit-p
                                                             (get option :feature/enable-search-remove-accents? true)))
              exact-title-result (when (and (not page-only?)
+                                           (not object-ids)
                                            (exact-title-query? q))
                                   (search-blocks-exact-title-aux search-db q page limit-p))
              enough-exact-title-results? (>= (count exact-title-result) limit-p)
@@ -1067,10 +1096,11 @@ ALTER TABLE blocks_fts_next RENAME TO blocks_fts;"))
                          (str select pg-sql " title match ? limit ?"))
              non-match-sql (str select pg-sql " title like ? limit ?")
              matched-result (when (and (not page-only?)
+                                       (not object-ids)
                                        (not tag-title?)
                                        (not enough-exact-title-results?))
                               (search-blocks-aux search-db match-sql q match-input page limit-p (ns-util/namespace-page? q)))
-             non-match-result (when (and (not page-only?) (not tag-title?) non-match-input)
+             non-match-result (when (and (not page-only?) (not object-ids) (not tag-title?) non-match-input)
                                 (->> (search-blocks-aux search-db non-match-sql q non-match-input page limit-p)
                                      (map (fn [result]
                                             (assoc result :keyword-score (fuzzy/score q (:title result)))))))
@@ -1078,13 +1108,18 @@ ALTER TABLE blocks_fts_next RENAME TO blocks_fts;"))
                              tag-title?
                              (and (multi-term-query? q)
                                   (seq matched-result)))
-             fuzzy-result (when-not skip-fuzzy?
-                            (search-blocks-fuzzy-aux search-db q page limit))
+             fuzzy-result (if object-ids
+                            (scoped-object-results search-db q object-ids)
+                            (when-not skip-fuzzy?
+                              (search-blocks-fuzzy-aux search-db q page limit)))
              vector-result (when (and (not page-only?)
                                       (:feature/enable-semantic-search? option))
                              (vector-search-blocks vector-index {:limit limit-p
                                                                  :page page
                                                                  :query-embedding (:query-embedding option)}))
+             vector-result (if object-ids
+                             (filter #(contains? object-ids (:id %)) vector-result)
+                             vector-result)
              ;;  _ (prn :debug "Search results before combine:" enable-snippet? (map :snippet matched-result))
              ;;  _ (doseq [item (concat fuzzy-result matched-result)]
              ;;      (prn :debug :keyword-search-result item))

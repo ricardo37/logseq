@@ -1418,6 +1418,16 @@
     (when (broad-scoped-node-property? property classes)
       [])))
 
+(defn- search-class-ids
+  "Class ids to restrict the node picker's search to, or nil to search all nodes."
+  [property]
+  (let [classes (:logseq.property/classes property)]
+    (when (and (= :node (:logseq.property/type property))
+               (seq classes)
+               (not (broad-scoped-node-property? property classes))
+               (not-any? #(= :logseq.class/Root (:db/ident %)) classes))
+      (set (map :db/id classes)))))
+
 (defn- <load-initial-node-choices
   ([repo property non-root-classes]
    (<load-initial-node-choices repo property non-root-classes
@@ -1724,7 +1734,8 @@
                                    ;; TODO rank initial choices higher
                                   (p/let [result (search/block-search (state/get-current-repo) v {:enable-snippet? false
                                                                                                  :include-breadcrumb? true
-                                                                                                 :built-in? false})]
+                                                                                                 :built-in? false
+                                                                                                 :node-class-ids (search-class-ids property)})]
                                     (set-result!
                                      (cond-> result
                                        (and page-class
