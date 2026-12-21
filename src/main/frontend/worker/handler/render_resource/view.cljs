@@ -86,7 +86,8 @@
        (vector? (:filters filters))
        (every? (fn [clause]
                  (and (vector? clause)
-                      (= 3 (count clause))
+                      ;; A clause has no value until one is chosen for its operator
+                      (<= 2 (count clause) 3)
                       (keyword? (first clause))))
                (:filters filters))))
 

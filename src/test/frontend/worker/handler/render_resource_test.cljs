@@ -2467,6 +2467,21 @@
                                           :rows [view-row]}]}]}
                  (:value response))))))))
 
+(deftest view-data-resource-accepts-a-filter-without-a-value-test
+  (when-let [api (render-resource-api)]
+    (let [{:keys [conn view-a]} (render-resource-fixture)
+          count-rows (fn [clauses]
+                       (get-in (call-resource
+                                api conn
+                                [:view-data view-a
+                                 {:feature-type :class-objects
+                                  :filters {:or? false :filters clauses}}])
+                               [:value :count]))]
+      (is (pos? (count-rows [])))
+      (is (= (count-rows [])
+             (count-rows [[:block/created-at :date-before]]))
+          "An operator without a value doesn't filter any row"))))
+
 (deftest view-data-resource-watches-effective-persisted-configuration-test
   (when-let [api (render-resource-api)]
     (let [{:keys [conn view-owner view-a]} (render-resource-fixture)
