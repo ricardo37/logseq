@@ -862,23 +862,34 @@
 
 (hsx/defc date-calendar-inner
   "A day is passed to :on-change as its journal page, and a year, month or range
-  as an ISO string"
+  as an ISO string. A day is also an ISO string if the graph stores days as text"
   [id {:keys [block property value on-change del-btn? on-delete]}]
   (let [*ident (hooks/use-memo #(atom (str "calendar-inner-" (js/Date.now))) [])
         value-iso (when (map? value) (date-value->iso value))
         default-day (when-not value-iso (property-date/js-date->iso (js/Date.)))
         [selected set-selected!] (hooks/use-state (or value-iso default-day))
+        [days-as-text? set-days-as-text!] (hooks/use-state nil)
         select-handler! (hooks/use-callback
                          (fn [iso]
-                           (p/let [value' (if (date-period/period? iso)
+                           (p/let [as-text? (or (date-period/period? iso)
+                                                (db-property-handler/<date-days-as-text?))
+                                   value' (if as-text?
                                             iso
                                             (<resolve-journal-page-for-date (property-date/iso->js-date iso)))]
                              (when (fn? on-change) (on-change value'))
                              (shui/popup-hide! id)
                              (ui/hide-popups-until-preview-popup!)))
                          [id on-change])
-        ;; Only a day can be advanced by a repeated task
-        repeatable? (and (some? selected) (not (date-period/period? selected)))]
+        ;; Only a day that is a journal page can be advanced by a repeated task
+        repeatable? (and (some? selected)
+                         (not (date-period/period? selected))
+                         (false? days-as-text?))]
+    (hooks/use-effect!
+     (fn []
+       (p/let [as-text? (db-property-handler/<date-days-as-text?)]
+         (set-days-as-text! as-text?))
+       nil)
+     [])
     (use-date-picker-popup! @*ident)
     [:div.ls-property-date-picker.flex.flex-row.gap-2
      (property-date/date-picker
@@ -1121,7 +1132,7 @@
             (not (date-property-value-present? value))
             (property-empty-btn-value nil {:property-position property-position})
 
-            (date-period/period? (:logseq.property/value value))
+            (date-period/iso? (:logseq.property/value value))
             [:span (date/period-title (:logseq.property/value value))]
 
             (map? value)

@@ -4,6 +4,7 @@
             [frontend.modules.outliner.op :as outliner-op]
             [frontend.modules.outliner.ui :as ui-outliner-tx]
             [frontend.state :as state]
+            [logseq.db :as ldb]
             [logseq.db.frontend.property :as db-property]
             [logseq.outliner.op]
             [promesa.core :as p]))
@@ -40,6 +41,23 @@
     (ui-outliner-tx/transact!
      {:outliner-op :set-block-property}
      (outliner-op/set-block-property! block-id property-id value))))
+
+(defn <date-days-as-text?
+  "Whether the graph's :date properties store a day as text instead of as a link
+  to its journal page"
+  []
+  (p/let [value (state/<invoke-db-worker :thread-api/get-key-value
+                                         (state/get-current-repo)
+                                         :logseq.kv/date-days-as-text?)]
+    (true? value)))
+
+(defn <set-date-days-as-text!
+  [as-text?]
+  (state/<invoke-db-worker :thread-api/transact
+                           (state/get-current-repo)
+                           [(ldb/kv :logseq.kv/date-days-as-text? as-text?)]
+                           {:gen-undo-ops? false}
+                           nil))
 
 (defn set-block-properties!
   [block-id properties]

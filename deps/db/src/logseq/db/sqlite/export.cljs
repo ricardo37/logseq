@@ -122,7 +122,7 @@
             (if-let [build-page (and (not property-value-uuids?) (build-pvalue-entity-for-build-page pvalue))]
               build-page
               (if (and (contains? #{:node :date :entity} (:logseq.property/type property-ent))
-                       (not (date-period/period? (:logseq.property/value pvalue)))
+                       (not (date-period/iso? (:logseq.property/value pvalue)))
                        (not= :logseq.property/default-value (:db/ident property-ent)))
                 ;; Idents take precedence over uuid because they keep data graph-agnostic
                 (if (:db/ident pvalue)

@@ -3,7 +3,8 @@
   :date properties store it as an ISO 8601 string, e.g. \"1715\", \"1715-03\",
   \"1715/1720\" or \"1715-03-04/1715-06\". Both ends of a range are inclusive and
   can differ in precision. A single day is not a period: :date properties store
-  it as a reference to its journal page."
+  it as a reference to its journal page, unless the graph is set to store days as
+  text e.g. \"1715-03-04\"."
   (:require [clojure.string :as string]
             [logseq.common.util :as common-util]
             [logseq.common.util.date-time :as date-time-util]))
@@ -82,6 +83,12 @@
                  (= s (build-iso start' end')))
         (cond-> {:start start'}
           end' (assoc :end end'))))))
+
+(defn iso?
+  "Whether the value is any ISO string that a :date property can store, including
+  a single day"
+  [s]
+  (some? (parse s)))
 
 (defn period?
   "Whether the value is a year, a month or a range"
