@@ -272,6 +272,15 @@ input[type='range'] {
   }
 }
 
+/* Keeps its size when the precision changes. It fits a month of 6 weeks */
+.ls-date-period-picker {
+  width: 300px;
+}
+
+.ls-date-period-calendar {
+  min-height: 316px;
+}
+
 .ls-property-date-picker {
   .ui__calendar {
     box-sizing: border-box;

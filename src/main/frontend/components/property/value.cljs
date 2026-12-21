@@ -5,6 +5,7 @@
             [clojure.string :as string]
             [dommy.core :as d]
             [frontend.components.icon :as icon-component]
+            [frontend.components.property.date :as property-date]
             [frontend.components.select :as select]
             [frontend.config :as config]
             [frontend.context.i18n :refer [t]]
@@ -33,6 +34,7 @@
             [frontend.util.page :as page-util]
             [lambdaisland.glogi :as log]
             [logseq.common.config :as common-config]
+            [logseq.common.util.date-period :as date-period]
             [logseq.common.util.macro :as macro-util]
             [logseq.db :as ldb]
             [logseq.db.frontend.content :as db-content]
@@ -842,6 +844,57 @@
       (.focus selected-day)
       (js/setTimeout #(focus-selected-day! id (dec remaining)) 16))))
 
+(defn- use-date-picker-popup!
+  [calendar-id]
+  (hooks/use-effect!
+   (fn []
+     (state/set-editor-action! :property-set-date)
+     (js/setTimeout #(focus-selected-day! calendar-id 10) 16)
+     #(do
+        (shui/popup-hide!)
+        (state/set-editor-action! nil)))
+   []))
+
+(defn- date-value->iso
+  [value]
+  (or (some-> (:block/journal-day value) date-period/journal-day->iso)
+      (:logseq.property/value value)))
+
+(hsx/defc date-calendar-inner
+  "A day is passed to :on-change as its journal page, and a year, month or range
+  as an ISO string"
+  [id {:keys [block property value on-change del-btn? on-delete]}]
+  (let [*ident (hooks/use-memo #(atom (str "calendar-inner-" (js/Date.now))) [])
+        value-iso (when (map? value) (date-value->iso value))
+        default-day (when-not value-iso (property-date/js-date->iso (js/Date.)))
+        [selected set-selected!] (hooks/use-state (or value-iso default-day))
+        select-handler! (hooks/use-callback
+                         (fn [iso]
+                           (p/let [value' (if (date-period/period? iso)
+                                            iso
+                                            (<resolve-journal-page-for-date (property-date/iso->js-date iso)))]
+                             (when (fn? on-change) (on-change value'))
+                             (shui/popup-hide! id)
+                             (ui/hide-popups-until-preview-popup!)))
+                         [id on-change])
+        ;; Only a day can be advanced by a repeated task
+        repeatable? (and (some? selected) (not (date-period/period? selected)))]
+    (use-date-picker-popup! @*ident)
+    [:div.ls-property-date-picker.flex.flex-row.gap-2
+     (property-date/date-picker
+      {:id @*ident
+       :value value-iso
+       :default-day default-day
+       :on-change set-selected!
+       :on-select select-handler!
+       :del-btn? del-btn?
+       :on-delete on-delete})
+     [:div.hidden.sm:initial
+      (shui/separator {:orientation "vertical"})]
+     [:div {:inert (not repeatable?)
+            :class (when-not repeatable? "opacity-40")}
+      (repeat-setting block property)]]))
+
 (hsx/defc calendar-inner
   [id {:keys [block property datetime? on-change del-btn? on-delete]}]
   (let [value (get block (:db/ident property))
@@ -880,14 +933,7 @@
          (select-handler! initial-day)
          (util/stop e)))
      [initial-day select-handler!])
-    (hooks/use-effect!
-     (fn []
-       (state/set-editor-action! :property-set-date)
-       (js/setTimeout #(focus-selected-day! @*ident 10) 16)
-       #(do
-          (shui/popup-hide!)
-          (state/set-editor-action! nil)))
-     [])
+    (use-date-picker-popup! @*ident)
     [:div.ls-property-date-picker.flex.flex-row.gap-2
      [:div.flex.items-center
       (ui/nlp-calendar
@@ -1012,14 +1058,17 @@
                  suppress-inline-edit-icon? property-position]
           :as opts}]
   (let [*el (hooks/use-ref nil)
-        content-fn (fn [{:keys [id]}] (calendar-inner id
-                                                      {:block block
-                                                       :property property
-                                                       :on-change on-change
-                                                       :value value
-                                                       :del-btn? del-btn?
-                                                       :on-delete on-delete
-                                                       :datetime? datetime?}))
+        content-fn (fn [{:keys [id]}]
+                     (let [content-opts {:block block
+                                         :property property
+                                         :on-change on-change
+                                         :value value
+                                         :del-btn? del-btn?
+                                         :on-delete on-delete
+                                         :datetime? datetime?}]
+                       (if datetime?
+                         (calendar-inner id content-opts)
+                         (date-calendar-inner id content-opts))))
         open-popup! (fn [e]
                       (when-not (or (util/meta-key? e) (util/shift-key? e))
                         (util/stop e)
@@ -1072,6 +1121,9 @@
             (not (date-property-value-present? value))
             (property-empty-btn-value nil {:property-position property-position})
 
+            (date-period/period? (:logseq.property/value value))
+            [:span (date/period-title (:logseq.property/value value))]
+
             (map? value)
             (let [date (tc/to-date-time (date/journal-day->utc-ms (:block/journal-day value)))
                   compare-value (some-> date
@@ -1111,9 +1163,9 @@
 	                                      (let [blocks (get-operating-blocks block)]
 	                                        (property-handler/batch-set-block-property! (operating-block-ids blocks)
 	                                                                                    (:db/ident property)
-                                                                                    (if datetime?
-                                                                                      value
-                                                                                      (:db/id value)))))
+                                                                                    (if (map? value)
+                                                                                      (:db/id value)
+                                                                                      value))))
                          :del-btn? (date-property-value-present? value)
                          :on-delete (fn [e]
                                       (util/stop-propagation e)
@@ -1712,7 +1764,7 @@
                                values))
                        (->> values
                             (map (fn [{:keys [value label]}]
-                                   {:label label
+                                   {:label (or (when (= :date type) (date/period-title label)) label)
                                     :value (:db/id value)}))
                             (distinct)))
                items (->> (cond
@@ -2000,6 +2052,9 @@
        (when-let [block-uuid (and value (:block/uuid value))]
          (when-let [reference (state/get-component :block/reference)]
            (reference {:table-view? table-view?} block-uuid)))
+
+       (and (= :date type) (date/period-title (:logseq.property/value value)))
+       (inline-text-cp (date/period-title (:logseq.property/value value)))
 
        (and (map? value) (some? (db-property/property-value-content value)))
        (let [content (str (db-property/property-value-content value))]

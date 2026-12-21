@@ -5,6 +5,7 @@
             [datascript.core :as d]
             [datascript.impl.entity :as de]
             [logseq.common.util :as common-util]
+            [logseq.common.util.date-period :as date-period]
             [logseq.common.util.date-time :as date-time-util]
             [logseq.db :as ldb]
             [logseq.db.common.entity-plus :as entity-plus]
@@ -41,6 +42,27 @@
               (and number-type? (number? v')) v'
               :else v')))))))
 
+(defn- date-bounds
+  "First and last day of a :date property value, given its :block/journal-day or,
+  for a year, month or range, its :logseq.property/value"
+  [journal-day period]
+  (if journal-day
+    [journal-day journal-day]
+    (when-let [start (date-period/start-day period)]
+      [start (date-period/end-day period)])))
+
+(defn- entity-date-bounds
+  [{:block/keys [journal-day] :logseq.property/keys [value]}]
+  (date-bounds journal-day value))
+
+(defn- date-before?
+  [[_ end] [match-start _]]
+  (boolean (and end match-start (< end match-start))))
+
+(defn- date-after?
+  [[start _] [_ match-end]]
+  (boolean (and start match-end (> start match-end))))
+
 (defn- get-value-for-sort
   [property]
   (let [db-ident (or (:db/ident property) (:id property))
@@ -54,7 +76,7 @@
         get-property-value-fn (fn [entity]
                                 (if (de/entity? property)
                                   (if (= :date (:logseq.property/type property))
-                                    (:block/journal-day (get entity db-ident))
+                                    (first (entity-date-bounds (get entity db-ident)))
                                     (get-property-value-for-search entity property))
                                   (get entity db-ident)))]
     (fn [entity]
@@ -303,11 +325,11 @@
 
                    :date-before
                    (when value
-                     (if match (some #(< (:block/journal-day %) (:block/journal-day match)) value') true))
+                     (if match (some #(date-before? (entity-date-bounds %) (entity-date-bounds match)) value') true))
 
                    :date-after
                    (when value
-                     (if match (some #(> (:block/journal-day %) (:block/journal-day match)) value') true))
+                     (if match (some #(date-after? (entity-date-bounds %) (entity-date-bounds match)) value') true))
 
                    :before
                    (when value
@@ -548,20 +570,22 @@
 
     :else v))
 
-(defn- match-journal-day
+(defn- eid-date-bounds
+  [db eid]
+  (date-bounds (indexed-attr-value db eid :block/journal-day)
+               (indexed-attr-value db eid :logseq.property/value)))
+
+(defn- match-date-bounds
   [db match]
   (cond
-    (and (map? match) (contains? match :block/journal-day))
-    (:block/journal-day match)
-
-    (de/entity? match)
-    (:block/journal-day match)
+    (or (de/entity? match) (and (map? match) (contains? match :block/journal-day)))
+    (entity-date-bounds match)
 
     (uuid? match)
-    (indexed-attr-value db (uuid->eid db match) :block/journal-day)
+    (eid-date-bounds db (uuid->eid db match))
 
     (integer? match)
-    (or (indexed-attr-value db match :block/journal-day) match)
+    (or (eid-date-bounds db match) (date-bounds match nil))
 
     :else nil))
 
@@ -625,7 +649,7 @@
         (closed-order (first vs))
 
         (and ref? (= prop-type :date))
-        (indexed-attr-value db (first vs) :block/journal-day)
+        (first (eid-date-bounds db (first vs)))
 
         (and many? (or (= prop-type :number) (= prop-type :datetime)))
         (let [nums (keep (fn [v]
@@ -850,8 +874,8 @@
                    (into #{} (keep #(match-item->id db %)) match))
      :match-contents (when resolve-ref-match?
                        (into #{} (keep #(match-item-content db %)) match))
-     :journal-day (when (#{:date-before :date-after} operator)
-                    (match-journal-day db match))
+     :match-bounds (when (#{:date-before :date-after} operator)
+                     (match-date-bounds db match))
      :timestamp (when (#{:before :after} operator)
                   (common-util/get-timestamp match))}))
 
@@ -929,12 +953,6 @@
       (some (fn [c] (and (number? c) (pred c match))) contents)
       true)))
 
-(defn- journal-day-of
-  [db v]
-  (if (integer? v)
-    (indexed-attr-value db v :block/journal-day)
-    v))
-
 (defn- match-text-or-number-clause
   [{:keys [contents]} operator match]
   (case operator
@@ -966,14 +984,13 @@
     ::unhandled))
 
 (defn- match-temporal-clause
-  [db {:keys [raw ref? contents]} operator match journal-day timestamp]
+  [db {:keys [raw ref? contents]} operator match match-bounds timestamp]
   (case operator
     :date-before
     (when (seq raw)
       (if match
         (some (fn [v]
-                (let [day (journal-day-of db v)]
-                  (and day journal-day (< day journal-day))))
+                (date-before? (eid-date-bounds db v) match-bounds))
               raw)
         true))
 
@@ -981,8 +998,7 @@
     (when (seq raw)
       (if match
         (some (fn [v]
-                (let [day (journal-day-of db v)]
-                  (and day journal-day (> day journal-day))))
+                (date-after? (eid-date-bounds db v) match-bounds))
               raw)
         true))
 
@@ -1003,14 +1019,14 @@
     true))
 
 (defn- match-compare-clause
-  [db row operator match journal-day timestamp]
+  [db row operator match match-bounds timestamp]
   (let [text-or-number (match-text-or-number-clause row operator match)]
     (if (= ::unhandled text-or-number)
-      (match-temporal-clause db row operator match journal-day timestamp)
+      (match-temporal-clause db row operator match match-bounds timestamp)
       text-or-number)))
 
 (defn- eid-clause-match?
-  [db eid {:keys [schema operator match match-eids match-contents journal-day timestamp]} empty-id]
+  [db eid {:keys [schema operator match match-eids match-contents match-bounds timestamp]} empty-id]
   (if (nil? match)
     true
     (let [row (clause-row db eid schema empty-id)]
@@ -1018,7 +1034,7 @@
        (case operator
          :is (match-is-clause row match match-eids match-contents)
          :is-not (match-is-not-clause row match match-eids match-contents)
-         (match-compare-clause db row operator match journal-day timestamp))))))
+         (match-compare-clause db row operator match match-bounds timestamp))))))
 
 (defn- title-matches-input?
   [db eid input]

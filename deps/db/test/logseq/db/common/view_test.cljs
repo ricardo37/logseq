@@ -1543,3 +1543,40 @@
                                                                :filters [[:logseq.property/status :is :empty]]}})]
     (is (= ["Topic page"] (result-titles conn result))
         "Status default only applies to members of the classes that declare it")))
+
+(deftest date-property-with-years-months-and-ranges-test
+  (let [due-values {"day" [:build/page {:build/journal 17150304}]
+                    "month" "1715-03"
+                    "year" "1715"
+                    "range" "1714/1716-02"
+                    "late range" "1716-01-05/1716-02"}
+        conn (db-test/create-conn-with-blocks
+              {:properties {:due {:logseq.property/type :date}}
+               :classes {:Event {}}
+               :pages-and-blocks
+               [{:page {:block/title "page1"}
+                 :blocks (mapv (fn [[title due]]
+                                 {:block/title title
+                                  :build/tags [:Event]
+                                  :build/properties {:due due}})
+                               due-values)}]})
+        class-id (:db/id (d/entity @conn :user.class/Event))
+        view-id (create-view-id conn :class-objects :view-for-id class-id)
+        titles (fn [opts]
+                 (result-titles conn (db-view/get-view-data @conn view-id
+                                                            (merge {:view-feature-type :class-objects
+                                                                    :view-for-id class-id}
+                                                                   opts))))
+        value-uuid (fn [title]
+                     (:block/uuid (:user.property/due (db-test/find-block-by-content @conn title))))
+        filter-titles (fn [operator value]
+                        (set (titles {:filters {:filters [[:user.property/due operator value]]}})))]
+    (is (= ["range" "year" "month" "day" "late range"]
+           (titles {:sorting [{:id :user.property/due :asc? true}]}))
+        "Sorts by start with less exact dates first")
+    (is (= #{"late range"} (filter-titles :date-after (value-uuid "year")))
+        "Only dates that start after the year ends")
+    (is (= #{"day" "month" "year"} (filter-titles :date-before (value-uuid "late range")))
+        "Only dates that end before the range starts")
+    (is (= #{"month"} (filter-titles :is #{(value-uuid "month")}))
+        "Matches the same value")))

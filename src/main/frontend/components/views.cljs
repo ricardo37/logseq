@@ -428,7 +428,8 @@
   [entity]
   (cond
     (map? entity)
-    (db-property/property-value-content entity)
+    (or (date/period-title (:logseq.property/value entity))
+        (db-property/property-value-content entity))
 
     (keyword? entity)
     (str entity)
@@ -1732,6 +1733,12 @@
    {:value :custom-date
     :label (t :view.filter/custom-date)}])
 
+(defn- property-value-options
+  [property values]
+  (if (= :date (:logseq.property/type property))
+    (map (fn [option] (update option :label #(or (date/period-title %) %))) values)
+    values))
+
 (hsx/defc ^:large-vars/cleanup-todo filter-property
   [view-entity columns {:keys [data-fns] :as table} opts]
   (let [[property set-property!] (hooks/use-state nil)
@@ -1817,7 +1824,7 @@
                                             (let [filters' (conj (:filters filters) [(:db/ident property) :is value])]
                                               (set-filters! {:or? (:or? filters)
                                                               :filters filters'})))}))
-                     (let [items (:values filter-data)]
+                     (let [items (property-value-options property (:values filter-data))]
                        (merge option
                               {:items items
                                :input-default-placeholder (if property (db-property/built-in-display-title property t) (t :select/default-prompt))
@@ -1979,7 +1986,7 @@
                                     [{:value true :label (string/lower-case (t :ui/true))}
                                      {:value false :label (string/lower-case (t :ui/false))}]
 
-                                    (:values filter-data))]
+                                    (property-value-options property (:values filter-data)))]
                       (shui/popup-show!
                        (.-target e)
                        (fn []
@@ -3099,7 +3106,7 @@
   [value]
   (cond
     (and (map? value) (or (:block/title value) (:logseq.property/value value)))
-    (db-property/property-value-content value)
+    (get-property-value-content value)
 
     (= (:db/ident value) :logseq.property/empty-placeholder)
     (t :ui/empty)

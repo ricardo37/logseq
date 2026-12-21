@@ -4,6 +4,7 @@
   (:require [clojure.set :as set]
             [clojure.string :as string]
             [datascript.core :as d]
+            [logseq.common.util.date-period :as date-period]
             [logseq.common.util.macro :as macro-util]
             [logseq.db.frontend.entity-util :as entity-util]))
 
@@ -155,10 +156,15 @@
                     :logseq.class/Asset))))
 
 (defn- date?
-  [db val]
-  (when-let [ent (d/entity db val)]
-    (and (some? (:block/title ent))
-         (entity-util/journal? ent))))
+  "A single day is a journal page. A year, month or range is stored as an ISO
+  string in :logseq.property/value"
+  [db id-or-value {:keys [new-closed-value?]}]
+  (if new-closed-value?
+    (date-period/period? id-or-value)
+    (when-let [ent (d/entity db id-or-value)]
+      (or (and (some? (:block/title ent))
+               (entity-util/journal? ent))
+          (date-period/period? (:logseq.property/value ent))))))
 
 ;; Internal usage
 (def internal-validation-schemas
@@ -205,7 +211,7 @@
                {:error/message "should be a number"}
                number-entity?]
     :date     [:fn
-               {:error/message "should be a journal date"}
+               {:error/message "should be a journal date, year, month or date range"}
                date?]
     :datetime [:fn
                {:error/message "should be a datetime"}
@@ -249,5 +255,7 @@
   [block-type property]
   (or
    (original-value-ref-property-types (:logseq.property/type property))
+   ;; Only years, months and ranges have a value block. Days are journal pages
+   (= :date (:logseq.property/type property))
    (and (= (:db/ident property) :logseq.property/default-value)
         (original-value-ref-property-types block-type))))

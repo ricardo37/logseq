@@ -131,7 +131,11 @@
                      (set (map #(vector :block/uuid %) v))
                      (set? v*)
                      (set
-                      (map #(build-property-value-block block' property-map (->pvalue %) (->value-block-opts %))
+                      (map #(let [pvalue (->pvalue %)]
+                              ;; A :date property can have both days, which are refs, and ranges
+                              (if (vector? pvalue)
+                                pvalue
+                                (build-property-value-block block' property-map pvalue (->value-block-opts %))))
                            v*))
                      (uuid? v)
                      [:block/uuid v]
@@ -156,7 +160,7 @@
                    (and (set? v) (every? lookup-id? v))
                    v
                    (set? v)
-                   (set (map #(vector :block/uuid (:block/uuid %)) v))
+                   (set (map #(if (vector? %) % (vector :block/uuid (:block/uuid %))) v))
                    (lookup-id? v)
                    v
                    :else

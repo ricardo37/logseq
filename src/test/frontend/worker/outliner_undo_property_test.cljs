@@ -402,7 +402,9 @@
         :default (str "text " (mod j 3))
         :checkbox flag
         :url (str "https://example.com/" (mod j 3))
-        :date (:db/id (pick (journals db) j))
+        :date (if flag
+                (pick ["1715" "1715-03" "1715/1720"] j)
+                (:db/id (pick (journals db) j)))
         :node (:db/id (pick (into (live-blocks db) (user-pages db)) (+ i j)))
         (mod j 5)))))
 

@@ -488,6 +488,8 @@
                      :build/properties {:user.property/checkbox false}}
                     {:block/title "date block"
                      :build/properties {:user.property/date [:build/page {:build/journal 20250203}]}}
+                    {:block/title "date range block"
+                     :build/properties {:user.property/date "1715/1720-06"}}
                     {:block/title "node block"
                      :build/properties {:user.property/node #{[:build/page {:block/title "page object"
                                                                             :build/tags #{:user.class/MyClass}}]

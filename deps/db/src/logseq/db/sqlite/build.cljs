@@ -104,6 +104,14 @@
   "Provides the next temp :db/id to use in a create-graph transact!"
   #(swap! current-db-id dec))
 
+(defn- date-period-value?
+  "Whether a :date property has a year, month or range, which are given as ISO
+  strings. Days are given as [:build/page {:build/journal X}]"
+  [property-type v]
+  (and (= :date property-type)
+       (boolean (some #(string? (if (map? %) (:block/title %) %))
+                      (if (set? v) v [v])))))
+
 (defn- build-property-map-for-pvalue-tx
   "Returns a property map if the given property pair should have a property value entity constructured
    or nil if it should not. Property maps must at least contain the :db/ident and :logseq.property/type keys"
@@ -122,7 +130,8 @@
         (when (if (set? v) (not (vector? (first v))) (not (vector? v)))
           {:db/ident k
            :logseq.property/type built-in-type'})))
-    (when (and (db-property-type/value-ref-property-types (get-in properties-config [k :logseq.property/type]))
+    (when (and (or (db-property-type/value-ref-property-types (get-in properties-config [k :logseq.property/type]))
+                   (date-period-value? (get-in properties-config [k :logseq.property/type]) v))
                ;; Don't build property value entity if values are :block/uuid refs
                (if (set? v) (not (vector? (first v))) (not (vector? v))))
       (let [prop-type (get-in properties-config [k :logseq.property/type])]
@@ -266,7 +275,8 @@
                                 children')))]
                 (cond-> [(dissoc pvalue :build/children)]
                   (seq children-tx) (into children-tx)))
-              [pvalue]))
+              ;; Refs to existing nodes have nothing to transact
+              (when-not (vector? pvalue) [pvalue])))
           (mapcat #(if (set? %) % [%]) (vals pvalue-tx-m))))
 
 (defn- ->block-tx [{:keys [build/properties] :as m} page-uuids all-idents page-id

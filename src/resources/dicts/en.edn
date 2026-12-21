@@ -481,6 +481,17 @@
  :date.nlp/tomorrow "Tomorrow"
  :date.nlp/yesterday "Yesterday"
 
+ :date.picker/day "Day"
+ :date.picker/end "End"
+ :date.picker/invalid-range "Before the start"
+ :date.picker/month "Month"
+ :date.picker/next "Next"
+ :date.picker/previous "Previous"
+ :date.picker/range "Date range"
+ :date.picker/start "Start"
+ :date.picker/text-placeholder "e.g. Next week, 1715 – 1720"
+ :date.picker/year "Year"
+
  :deeplink/invalid-link-error "Failed to open link. The URL or graph identifier is invalid."
  :deeplink/open-block-error "Open link failed. Block-id `{1}` doesn't exist in the graph."
  :deeplink/open-graph-error "Open graph failed. Graph `{1}` doesn't exist."
