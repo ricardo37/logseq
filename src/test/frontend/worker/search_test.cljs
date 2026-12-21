@@ -1901,6 +1901,54 @@
           (p/catch (fn [e] (is false (str e))))
           (p/finally done)))))
 
+(deftest search-blocks-node-class-ids-search-every-object-of-the-class
+  (async done
+    (let [conn (db-test/create-conn-with-blocks [{:page {:block/title "Notes"}}])
+          page-id (:db/id (ldb/get-page @conn "Notes"))
+          node (fn [title tags]
+                 (cond-> {:block/uuid (random-uuid) :block/title title :block/page page-id
+                          :block/parent page-id :block/order "a0"}
+                   tags (assoc :block/tags tags)))
+          ;; more matching blocks than any candidate limit, indexed before the claims
+          noise (mapv #(node (str "the people subsist " %) nil) (range 450))
+          fillers (mapv #(node (str "filler claim " %) [:user.class/claim]) (range 600))
+          target (node "to allow the people to subsist" [:user.class/claim])
+          child (node "the people of a child class" [:user.class/subclaim])
+          rows (concat noise fillers [target child])]
+      (d/transact! conn [{:db/ident :user.class/claim :block/uuid (random-uuid)
+                          :block/title "claim" :block/tags :logseq.class/Tag}])
+      (d/transact! conn [{:db/ident :user.class/subclaim :block/uuid (random-uuid)
+                          :block/title "subclaim" :block/tags :logseq.class/Tag
+                          :logseq.property.class/extends :user.class/claim}])
+      (d/transact! conn (vec rows))
+      (-> (p/let [db (<open-search-db)
+                  class-id (:db/id (d/entity @conn :user.class/claim))
+                  titles (fn [q opts]
+                           (map :block/title
+                                (search/search-blocks conn db q (merge {:enable-snippet? false} opts))))]
+            (search/create-tables-and-triggers! db)
+            (search/upsert-blocks! db (clj->js (mapv #(search/block->index (d/entity @conn [:block/uuid (:block/uuid %)])) rows)))
+            (is (not-any? #{(:block/title target)} (titles "the people" {}))
+                "an unscoped search runs out of candidates first")
+            (is (= #{(:block/title target) (:block/title child)}
+                   (set (titles "the people" {:node-class-ids #{class-id}}))))
+            (is (= [(:block/title target)] (titles "subsist" {:node-class-ids #{class-id}})))
+            (is (= ["filler claim 599"] (titles "claim 599" {:node-class-ids #{class-id}})))
+            (testing "semantic results outside the class are dropped"
+              (let [vector-index {:query (fn [_ _ _]
+                                           [{:id (str (:block/uuid (first noise))) :vector-score 0.9}
+                                            {:id (str (:block/uuid target)) :vector-score 0.8}])}]
+                (is (= [(:block/title target)]
+                       (map :block/title
+                            (search/search-blocks conn db vector-index "subsist"
+                                                  {:enable-snippet? false
+                                                   :node-class-ids #{class-id}
+                                                   :feature/enable-semantic-search? true
+                                                   :query-embedding [1]}))))))
+            (.close db))
+          (p/catch (fn [e] (is false (str e))))
+          (p/finally done)))))
+
 (deftest journal-format-change-reindexes-journal-and-referrers-test
   (async done
     (let [conn (db-test/create-conn-with-blocks

@@ -498,6 +498,17 @@
            (#'property-value/scoped-class-nodes
             property [page-class tag-class] nil {} [])))))
 
+(deftest search-class-ids-scopes-only-tagged-node-properties-test
+  (let [ids (fn [type & classes]
+              (#'property-value/search-class-ids
+               {:logseq.property/type type :logseq.property/classes classes}))
+        claim {:db/id 1 :db/ident :user.class/claim}]
+    (is (= #{1} (ids :node claim)))
+    (is (nil? (ids :node)))
+    (is (nil? (ids :node claim {:db/id 2 :db/ident :logseq.class/Page})))
+    (is (nil? (ids :node claim {:db/id 3 :db/ident :logseq.class/Root})))
+    (is (nil? (ids :class claim)))))
+
 (deftest property-value-selected-detects-current-ref-value-test
   (is (true? (#'property-value/property-value-selected?
               [{:db/id 4
