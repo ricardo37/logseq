@@ -5,6 +5,7 @@
             [logseq.db :as ldb]
             [logseq.db.frontend.entity-util :as entity-util]
             [logseq.db.frontend.property :as db-property]
+            [logseq.db.frontend.validate :as db-validate]
             [logseq.db.sqlite.build :as sqlite-build]
             [logseq.db.sqlite.export :as sqlite-export]
             [logseq.db.test.helper :as db-test]))
@@ -379,3 +380,18 @@
     (is (= another-class-properties-c3
            (get-in export-map [:classes :user.class/AnotherC3 :build/class-properties]))
         "Later class-level ordering constraint :p6 before :p5 is preserved")))
+
+(deftest build-date-property-with-periods
+  (let [conn (db-test/create-conn-with-blocks
+              {:properties {:due {:logseq.property/type :date}
+                            :dates {:logseq.property/type :date :db/cardinality :many}}
+               :pages-and-blocks
+               [{:page {:block/title "page1"}
+                 :blocks [{:block/title "b1"
+                           :build/properties {:due "1715/1720"
+                                              :dates #{"1715-03" [:build/page {:build/journal 20250224}]}}}]}]})
+        block (db-test/find-block-by-content @conn "b1")]
+    (is (= "1715/1720" (:logseq.property/value (:user.property/due block))))
+    (is (= #{"1715-03" 20250224}
+           (set (map #(or (:logseq.property/value %) (:block/journal-day %)) (:user.property/dates block)))))
+    (is (empty? (:errors (db-validate/validate-local-db! @conn))))))

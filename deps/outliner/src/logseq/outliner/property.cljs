@@ -521,7 +521,9 @@
 
       :else
       (or (get-property-value-eid @conn property-id v)
-          (let [v-uuid (create-property-text-block! conn nil property-id v {})]
+          (let [_ (when (= :date (:logseq.property/type property))
+                    (throw-error-if-invalid-new-property-value @conn property v))
+                v-uuid (create-property-text-block! conn nil property-id v {})]
             (:db/id (d/entity @conn [:block/uuid v-uuid])))))))
 
 (defn- convert-ref-property-value

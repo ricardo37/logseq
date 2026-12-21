@@ -8,6 +8,7 @@
             [clojure.walk :as walk]
             [datascript.core :as d]
             [datascript.impl.entity :as de]
+            [logseq.common.util.date-period :as date-period]
             [logseq.db :as ldb]
             [logseq.db.common.entity-plus :as entity-plus]
             [logseq.db.frontend.class :as db-class]
@@ -121,6 +122,7 @@
             (if-let [build-page (and (not property-value-uuids?) (build-pvalue-entity-for-build-page pvalue))]
               build-page
               (if (and (contains? #{:node :date :entity} (:logseq.property/type property-ent))
+                       (not (date-period/period? (:logseq.property/value pvalue)))
                        (not= :logseq.property/default-value (:db/ident property-ent)))
                 ;; Idents take precedence over uuid because they keep data graph-agnostic
                 (if (:db/ident pvalue)

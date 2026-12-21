@@ -11,6 +11,7 @@
             [goog.object :as gobj]
             [lambdaisland.glogi :as log]
             [logseq.common.date :as common-date]
+            [logseq.common.util.date-period :as date-period]
             [logseq.common.util.date-time :as date-time-util]))
 
 (def ^:private custom-formatter (tf/formatter "yyyy-MM-dd'T'HH:mm:ssZZ"))
@@ -54,6 +55,12 @@
                                          :date date
                                          :format formatter})
          (throw e))))))
+
+(defn period-title
+  "Title of a year, month, day or range given as an ISO string, as stored by :date
+  properties. nil for anything else"
+  [iso]
+  (date-period/title iso (state/get-date-formatter)))
 
 (defn start-of-day [date]
   (t/date-time (t/year date) (t/month date) (t/day date)))

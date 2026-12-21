@@ -2,6 +2,7 @@
   (:require [cljs.test :refer [deftest is testing]]
             [datascript.core :as d]
             [logseq.common.util.date-time :as date-time-util]
+            [logseq.db.frontend.validate :as db-validate]
             [logseq.db.test.helper :as db-test]
             [logseq.outliner.pipeline :as outliner-pipeline]
             [logseq.outliner.property :as outliner-property]))
@@ -93,3 +94,35 @@
                                              :logseq.property/empty-placeholder)
       (is (not (contains? (set (outliner-pipeline/db-rebuild-block-refs @conn (d/entity @conn (:db/id block))))
                           journal-id))))))
+
+(deftest set-date-property-to-year-month-or-range
+  (let [conn (db-test/create-conn-with-blocks
+              {:properties {:due {:logseq.property/type :date}}
+               :pages-and-blocks
+               [{:page {:build/journal 20250203}}
+                {:page {:block/title "page1"}
+                 :blocks [{:block/title "b1"}
+                          {:block/title "b2"}]}]})
+        [b1 b2] (map #(vector :block/uuid (:block/uuid (db-test/find-block-by-content @conn %))) ["b1" "b2"])
+        due #(:user.property/due (d/entity @conn %))
+        set-due! #(outliner-property/set-block-property! conn %1 :user.property/due %2)]
+    (testing "the value is stored as an ISO string"
+      (doseq [iso ["1715" "1715-03" "1715/1720" "1715-03-04/1715-06"]]
+        (set-due! b1 iso)
+        (is (= iso (:logseq.property/value (due b1)))))
+      (is (empty? (:errors (db-validate/validate-local-db! @conn)))))
+    (testing "blocks with the same date share its value"
+      (set-due! b1 "1715")
+      (set-due! b2 "1715")
+      (is (= (:db/id (due b1)) (:db/id (due b2)))))
+    (testing "a day can replace it and is still a journal page"
+      (set-due! b1 (:db/id (db-test/find-journal-by-journal-day @conn 20250203)))
+      (is (= 20250203 (:block/journal-day (due b1))))
+      (is (= "1715" (:logseq.property/value (due b2)))))
+    (testing "invalid dates are rejected and leave nothing behind"
+      (let [value-count #(count (d/datoms @conn :aevt :logseq.property/value))
+            before (value-count)]
+        (doseq [invalid ["1715-13" "1720/1715" "someday" "1715-03-04"]]
+          (is (thrown-with-msg? js/Error #"Schema validation failed" (set-due! b1 invalid))))
+        (is (= before (value-count)))
+        (is (= 20250203 (:block/journal-day (due b1))))))))
