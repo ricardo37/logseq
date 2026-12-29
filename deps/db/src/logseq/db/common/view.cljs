@@ -17,7 +17,8 @@
             [logseq.db.frontend.property.type :as db-property-type]
             [logseq.db.frontend.rules :as rules]))
 
-(def valid-type-for-sort? (some-fn number? string? boolean?))
+;; A vector is a date's first and last day
+(def valid-type-for-sort? (some-fn number? string? boolean? vector?))
 
 (defn get-property-value-for-search
   [block property]
@@ -44,7 +45,8 @@
 
 (defn- date-bounds
   "First and last day of a :date property value, given its :block/journal-day or,
-  for a value stored as text, its :logseq.property/value"
+  for a value stored as text, its :logseq.property/value. As a sort value, it
+  orders dates with the same start by their end"
   [journal-day period]
   (if journal-day
     [journal-day journal-day]
@@ -76,7 +78,7 @@
         get-property-value-fn (fn [entity]
                                 (if (de/entity? property)
                                   (if (= :date (:logseq.property/type property))
-                                    (first (entity-date-bounds (get entity db-ident)))
+                                    (entity-date-bounds (get entity db-ident))
                                     (get-property-value-for-search entity property))
                                   (get entity db-ident)))]
     (fn [entity]
@@ -632,7 +634,7 @@
         (closed-order (first vs))
 
         (and ref? (= prop-type :date))
-        (first (eid-date-bounds db (first vs)))
+        (eid-date-bounds db (first vs))
 
         (and many? (or (= prop-type :number) (= prop-type :datetime)))
         (let [nums (keep (fn [v]

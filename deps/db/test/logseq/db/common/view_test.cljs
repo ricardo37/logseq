@@ -1522,3 +1522,47 @@
         "Only dates that end before the range starts")
     (is (= #{"month"} (filter-titles :is #{(value-uuid "month")}))
         "Matches the same value")))
+
+(deftest date-property-sorts-same-start-by-end-test
+  (let [;; Listed so that neither creation order nor its reverse is the sorted order
+        due-values [["year to 1720" "1715/1720"]
+                    ["day to month" "1715-03-04/1715-06"]
+                    ["year" "1715"]
+                    ["month to 1716" "1715-03/1716"]
+                    ["day" [:build/page {:build/journal 17150304}]]
+                    ["month" "1715-03"]
+                    ["year to 1716" "1715/1716"]
+                    ["month to April" "1715-03/1715-04"]
+                    ["day to day" "1715-03-04/1715-03-09"]
+                    ["no date" nil]]
+        conn (db-test/create-conn-with-blocks
+              {:properties {:due {:logseq.property/type :date}}
+               :classes {:Event {}}
+               :pages-and-blocks
+               [{:page {:block/title "page1"}
+                 :blocks (mapv (fn [[title due]]
+                                 (cond-> {:block/title title
+                                          :build/tags [:Event]}
+                                   due (assoc :build/properties {:due due})))
+                               due-values)}]})
+        class-id (:db/id (d/entity @conn :user.class/Event))
+        view-id (create-view-id conn :class-objects :view-for-id class-id)
+        by-end ["year" "year to 1716" "year to 1720"
+                "month" "month to April" "month to 1716"
+                "day" "day to day" "day to month"]
+        rows (map #(db-test/find-block-by-content @conn %) (map first due-values))]
+    (doseq [[asc? expected] [[true by-end] [false (reverse by-end)]]
+            :let [sorting [{:id :user.property/due :asc? asc?}]
+                  expected' (concat expected ["no date"])]]
+      (is (= expected'
+             (result-titles conn (db-view/get-view-data @conn view-id
+                                                        {:view-feature-type :class-objects
+                                                         :view-for-id class-id
+                                                         :sorting sorting})))
+          "Tables")
+      (is (= expected'
+             (map :block/title (db-view/sort-entities @conn sorting rows)))
+          "Query results and groups")
+      (is (= expected'
+             (map :block/title (db-view/sort-entities @conn (conj sorting {:id :block/title :asc? true}) rows)))
+          "With a second sort"))))
